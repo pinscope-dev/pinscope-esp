@@ -13,6 +13,9 @@ on an ESP32 its own HTTPS address, sends logs, metrics and crash reports, and
 receives firmware updates, over one outbound connection that needs 9.4 KB of
 RAM in total.
 
+New in 0.3.0: an optional [post-quantum handshake](#post-quantum-handshake-optional),
+X25519 together with ML-KEM-768, with the same RAM while connected.
+
 For ESP-IDF 5.x and 6.x, Arduino (Arduino-ESP32 2.x and 3.x) and
 PlatformIO, on every ESP32 with WiFi (ESP32, S2, S3, C2, C3, C5, C6, C61).
 You need a Pinscope account for the project key.
