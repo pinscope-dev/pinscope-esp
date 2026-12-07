@@ -147,6 +147,34 @@ int ps_port_task_start(void (*fn)(void *), uint32_t stack, uint8_t priority)
     return xTaskCreate(task_trampoline, "pinscope", stack, NULL, priority, NULL) == pdPASS ? 0 : -1;
 }
 
+typedef struct {
+    void (*fn)(void *);
+    void *arg;
+    SemaphoreHandle_t done;
+} big_run_t;
+
+static void big_run(void *p)
+{
+    big_run_t *r = (big_run_t *)p;
+    r->fn(r->arg);
+#ifdef PS_MEASURE
+    ESP_LOGI("pinscope", "kem task: %u bytes of stack never used", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+#endif
+    xSemaphoreGive(r->done); /* r lives on the caller's stack: not touched after this */
+    vTaskDelete(NULL);
+}
+
+int ps_port_run_with_stack(void (*fn)(void *), void *arg, uint32_t stack)
+{
+    StaticSemaphore_t buf;
+    big_run_t r = { fn, arg, xSemaphoreCreateBinaryStatic(&buf) };
+    if (xTaskCreate(big_run, "pinscope-kem", stack, &r, uxTaskPriorityGet(NULL), NULL) != pdPASS) {
+        return -1;
+    }
+    xSemaphoreTake(r.done, portMAX_DELAY);
+    return 0;
+}
+
 void ps_port_logf(int level, const char *fmt, ...)
 {
     char msg[160];

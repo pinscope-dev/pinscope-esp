@@ -26,7 +26,7 @@ You need a Pinscope account for the project key.
 From your project's folder:
 
 ```sh
-idf.py add-dependency "pinscope/pinscope^0.2.15"
+idf.py add-dependency "pinscope/pinscope^0.3.0"
 ```
 
 The build downloads it from the
@@ -76,7 +76,7 @@ pinscope_start(&cfg);
 Install the library: in the Arduino IDE, **Tools → Manage Libraries**,
 search for **Pinscope**. Or **Sketch → Include Library → Add .ZIP Library**
 with
-[pinscope-esp-0.2.15.zip](https://github.com/pinscope-dev/pinscope-esp/archive/refs/tags/v0.2.15.zip).
+[pinscope-esp-0.3.0.zip](https://github.com/pinscope-dev/pinscope-esp/archive/refs/tags/v0.3.0.zip).
 Then **File → Examples → Pinscope → RemoteWebServer** is a complete sketch:
 
 ```cpp
@@ -109,7 +109,7 @@ example's `logLine()` sends each line to the serial port and the dashboard.
 In `platformio.ini`, with the Arduino or the ESP-IDF framework:
 
 ```ini
-lib_deps = pinscope/pinscope@^0.2.15
+lib_deps = pinscope/pinscope@^0.3.0
 ```
 
 (from the [PlatformIO Registry](https://registry.platformio.org/libraries/pinscope/pinscope))
@@ -168,6 +168,31 @@ confirms the image on its first successful connection, and restarts the
 device if that has not happened within five minutes
 (`PINSCOPE_OTA_TRIAL_S`), so a bad update undoes itself. While an image is being
 written the tunnel is busy, so requests to the device wait.
+
+## Post-quantum handshake (optional)
+
+`idf.py menuconfig` → **Pinscope → Post-quantum handshake** (`CONFIG_PINSCOPE_PQ`),
+or `pinscope_use_post_quantum();` before `pinscope_start()` with Arduino or
+PlatformIO, adds ML-KEM-768 (FIPS 203) to the key exchange, next to X25519, as
+browsers do for HTTPS today. Traffic recorded now stays closed even if X25519 is
+broken later, for example by a quantum computer.
+
+Measured on an ESP32-S3 ([how](https://github.com/pinscope-dev/esp32-post-quantum-benchmark)):
+
+- RAM while connected: the same as without it (4.7 KB).
+- While connecting: about 17 KB more for a moment (a peak of 28.4 KB instead of
+  11.1 KB), then returned. ML-KEM runs on a short-lived task with its own 6 KB
+  stack, so the Pinscope task stays at 3 KiB.
+- Flash: about 13 KB more. A firmware that does not switch it on carries none
+  of ML-KEM.
+- The server's identity is still proven with X25519, as in TLS with a hybrid
+  key exchange.
+- ML-KEM comes from [mlkem-native](https://github.com/pq-code-package/mlkem-native)
+  (Apache-2.0, ISC or MIT), in `mlkem/`.
+
+If the heap is too fragmented at the moment of connecting (it still worked
+with no free block over 8 KB), the component logs it and tries again; it never
+falls back to the classic handshake on its own.
 
 ## Resources
 

@@ -7,7 +7,7 @@ repository's Security tab (a private report, only the maintainers see it).
 Please do not open a public issue for a vulnerability.
 
 What helps: the version, the platform and board, what an attacker can do, and how
-to reproduce it. English or Serbian.
+to reproduce it. In English.
 
 ## What happens then
 
@@ -17,6 +17,11 @@ to reproduce it. English or Serbian.
   and we credit you unless you would rather not be named.
 - Releases with a security fix say so in their notes, and the Pinscope dashboard
   shows which devices still run an affected version.
+
+## Support period
+
+Each major version gets security fixes for at least five years after its first
+release. The full policy: https://pinscope.dev/security
 
 ## What is covered
 

@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-#define PINSCOPE_VERSION   "0.2.15"
+#define PINSCOPE_VERSION   "0.3.0"
 #define PINSCOPE_MAX_PORTS 4
 
 typedef enum {
@@ -70,6 +70,15 @@ typedef struct {
  * Safe to call before the network is up; it keeps retrying in the background.
  * Returns 0 on success. */
 int pinscope_start(const pinscope_config_t *config);
+
+/* Use the post-quantum handshake: the session keys are agreed with X25519 and
+ * ML-KEM-768 (FIPS 203) together, so traffic recorded now stays closed even if
+ * X25519 is broken later. Call it before pinscope_start(), or set
+ * CONFIG_PINSCOPE_PQ in menuconfig. The RAM held while connected stays the
+ * same; connecting needs about 17 KB more heap for a moment, and the firmware
+ * about 13 KB more flash. A firmware that never calls it carries none of
+ * ML-KEM. */
+void pinscope_use_post_quantum(void);
 
 void pinscope_stop(void);
 

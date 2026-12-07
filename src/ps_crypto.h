@@ -9,6 +9,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,6 +39,22 @@ void ps_aead_seal(const uint8_t key[32], uint64_t n, const uint8_t *ad, size_t a
                   uint8_t *buf, size_t len);
 int  ps_aead_open(const uint8_t key[32], uint64_t n, const uint8_t *ad, size_t adlen,
                   uint8_t *buf, size_t len);
+
+/* ML-KEM-768 (FIPS 203) for the post-quantum handshake, in ps_mlkem.c. The
+ * core reaches it only through this table, which pinscope_use_post_quantum()
+ * sets: a firmware that never asks for it links none of ML-KEM. Both functions
+ * return 0, or -1 when the random source or memory failed, and take their
+ * working memory from the heap and give it back. */
+#define PS_KEM_PUB    1184
+#define PS_KEM_SECRET 2400
+#define PS_KEM_CT     1088
+
+typedef struct {
+    int (*keypair)(uint8_t pk[PS_KEM_PUB], uint8_t sk[PS_KEM_SECRET]);
+    int (*dec)(uint8_t ss[32], const uint8_t ct[PS_KEM_CT], const uint8_t sk[PS_KEM_SECRET]);
+} ps_kem_t;
+
+extern const ps_kem_t *ps_kem; /* NULL: the classic handshake */
 
 #ifdef __cplusplus
 }

@@ -16,6 +16,8 @@
 #include "ps_crypto.h"
 #include "ps_port.h"
 
+const ps_kem_t *ps_kem; /* set by pinscope_use_post_quantum() (ps_mlkem.c) */
+
 /* ---- build-time defaults (Kconfig on ESP-IDF, plain macros elsewhere) ---- */
 
 /* The Pinscope service: psl://host:port/<its public key, hex>. Not a setting:
@@ -765,8 +767,10 @@ static PS_NOINLINE int send_hello(void)
     return send_frame(T_HELLO, 0, (uint16_t)n);
 }
 
-/* 0 = admitted, -2 = credentials refused, -1 = anything else */
-static int handshake(void)
+/* The classic handshake, Noise_NK_25519_ChaChaPoly_SHA256. Leaves the
+ * session keys in g.k_tx and g.k_rx and returns 0, or returns -1. *t0 is when
+ * the first message went out. */
+static PS_NOINLINE int agree_nk(uint32_t *t0)
 {
     static const char name[33] = "Noise_NK_25519_ChaChaPoly_SHA256";
     static const uint8_t magic[4] = { 'P', 'S', 'L', '1' };
@@ -790,13 +794,13 @@ static int handshake(void)
     }
     ps_aead_seal(s.k, 0, s.h, 32, tag, 0);
     mix_hash(&s, tag, TAG_LEN);
-    uint32_t t0 = ps_port_millis();
+    *t0 = ps_port_millis();
     if (conn_write(msg, sizeof(msg)) != 0) {
         goto done;
     }
 
     /* <- e, ee */
-    if (read_exact(msg, 32 + TAG_LEN, t0) != 0) {
+    if (read_exact(msg, 32 + TAG_LEN, *t0) != 0) {
         goto done;
     }
     mix_hash(&s, msg, 32);
@@ -805,15 +809,167 @@ static int handshake(void)
         goto done;
     }
     ps_hkdf2(s.ck, NULL, 0, g.k_tx, g.k_rx);
+    rc = 0;
+done:
+    memset(e, 0, sizeof(e));
+    memset(&s, 0, sizeof(s));
+    return rc;
+}
+
+/* The post-quantum handshake, Noise_NKhfs_25519+MLKEM768_ChaChaPoly_SHA256
+ * (NK with the Noise HFS extension). On top of NK the device makes an
+ * ML-KEM-768 key pair for this connection alone and sends the public half,
+ * encrypted; the server encapsulates a secret to it. The session keys depend
+ * on X25519 and on ML-KEM, so a recording of the session cannot be opened by
+ * someone who breaks only one of them, a quantum computer included.
+ *
+ * The ML-KEM keys and the two larger messages live on the heap for the moment
+ * of the handshake (about 3.7 KB, plus ML-KEM's own working memory) and are
+ * wiped and freed before the session starts: the RAM held while connected is
+ * the same as without it. */
+#define PQ_MSG1 (4 + 32 + PS_KEM_PUB + TAG_LEN + TAG_LEN)
+#define PQ_MSG2 (32 + PS_KEM_CT + TAG_LEN + TAG_LEN)
+typedef struct {
+    uint8_t sk[PS_KEM_SECRET];
+    uint8_t msg[PQ_MSG1]; /* the answer, PQ_MSG2, is smaller and reuses it */
+    uint8_t ss[32], h[32];
+} pq_t;
+
+static void wipe(void *buf, size_t len)
+{
+    volatile uint8_t *p = (volatile uint8_t *)buf;
+    while (len--) {
+        *p++ = 0;
+    }
+}
+
+/* ML-KEM needs about 4.5 KB of stack (4,544 bytes measured on an ESP32-S3,
+ * about 4.8 KB by -fstack-usage on RISC-V), more than the Pinscope task has,
+ * so it runs on a task of its own for the moment it takes; see
+ * ps_port_run_with_stack(). */
+#ifndef PS_KEM_STACK
+#define PS_KEM_STACK 6144
+#endif
+
+typedef struct {
+    pq_t *p;
+    int   decaps, rc;
+} kem_job_t;
+
+static void kem_job(void *arg)
+{
+    kem_job_t *j = (kem_job_t *)arg;
+    j->rc = j->decaps ? ps_kem->dec(j->p->ss, j->p->msg + 32, j->p->sk)
+                      : ps_kem->keypair(j->p->msg + 36, j->p->sk);
+}
+
+static int kem_run(pq_t *p, int decaps)
+{
+    kem_job_t j = { p, decaps, -1 };
+    if (ps_port_run_with_stack(kem_job, &j, PS_KEM_STACK) != 0) {
+        ps_port_logf(PS_LOG_ERROR, "no memory for the post-quantum handshake");
+        return -1;
+    }
+    return j.rc;
+}
+
+static PS_NOINLINE int agree_pq(uint32_t *t0)
+{
+    static const char name[] = "Noise_NKhfs_25519+MLKEM768_ChaChaPoly_SHA256";
+    static const uint8_t magic[4] = { 'P', 'S', 'L', '2' };
+    const uint8_t *server = g.server_key;
+    uint8_t e[32];
+    noise_t s;
+    ps_sha256_t c;
+    int rc = -1;
+    pq_t *p = (pq_t *)malloc(sizeof(pq_t));
+    if (!p) {
+        ps_port_logf(PS_LOG_ERROR, "no memory for the post-quantum handshake");
+        return -1;
+    }
+    uint8_t *m = p->msg, *kem = m + 36, *tag1 = kem + PS_KEM_PUB + TAG_LEN;
+
+    /* A protocol name longer than a hash is hashed first (Noise, 5.2). */
+    ps_sha256_init(&c);
+    ps_sha256_update(&c, name, sizeof(name) - 1);
+    ps_sha256_final(&c, s.h);
+    memcpy(s.ck, s.h, 32);
+    mix_hash(&s, magic, sizeof(magic));
+    mix_hash(&s, server, 32);
+
+    /* -> e, es, e1 */
+    ps_port_random(e, sizeof(e));
+    memcpy(m, magic, 4);
+    ps_x25519(m + 4, e, NULL);
+    mix_hash(&s, m + 4, 32);
+    if (mix_dh(&s, e, server) != 0 || kem_run(p, 0) != 0) {
+        goto done;
+    }
+    ps_aead_seal(s.k, 0, s.h, 32, kem, PS_KEM_PUB); /* EncryptAndHash(e1), n = 0 */
+    mix_hash(&s, kem, PS_KEM_PUB + TAG_LEN);
+    ps_aead_seal(s.k, 1, s.h, 32, tag1, 0);         /* the empty payload, n = 1 */
+    mix_hash(&s, tag1, TAG_LEN);
+    *t0 = ps_port_millis();
+    if (conn_write(m, PQ_MSG1) != 0) {
+        goto done;
+    }
+
+    /* <- e, ee, ekem1 */
+    if (read_exact(m, PQ_MSG2, *t0) != 0) {
+        goto done;
+    }
+    uint8_t *ct = m + 32, *tag2 = ct + PS_KEM_CT + TAG_LEN;
+    mix_hash(&s, m, 32);
+    if (mix_dh(&s, e, m) != 0) {
+        goto refused;
+    }
+    memcpy(p->h, s.h, 32);
+    mix_hash(&s, ct, PS_KEM_CT + TAG_LEN); /* DecryptAndHash hashes the ciphertext */
+    if (ps_aead_open(s.k, 0, p->h, 32, ct, PS_KEM_CT) != 0) {
+        goto refused;
+    }
+    if (kem_run(p, 1) != 0) {
+        goto done;
+    }
+    ps_hkdf2(s.ck, p->ss, 32, s.ck, s.k);
+    if (ps_aead_open(s.k, 0, s.h, 32, tag2, 0) != 0) {
+        goto refused;
+    }
+    ps_hkdf2(s.ck, NULL, 0, g.k_tx, g.k_rx);
+    rc = 0;
+    goto done;
+refused:
+    ps_port_logf(PS_LOG_ERROR, "the server did not prove its identity");
+done:
+    wipe(e, sizeof(e));
+    wipe(&s, sizeof(s));
+    wipe(p, sizeof(*p));
+    free(p);
+    return rc;
+}
+
+/* 0 = admitted, -2 = credentials refused, -1 = anything else */
+static int handshake(void)
+{
+    uint32_t t0 = ps_port_millis(), start = t0;
+    int rc = -1;
+    (void)start;
+    if ((ps_kem ? agree_pq(&t0) : agree_nk(&t0)) != 0) {
+        return -1;
+    }
+#ifdef PS_MEASURE
+    ps_port_logf(PS_LOG_INFO, "handshake: %u ms in all, %u ms of it from the first message on",
+                 (unsigned)(ps_port_millis() - start), (unsigned)(ps_port_millis() - t0));
+#endif
     g.n_tx = g.n_rx = 0;
 
     if (send_hello() != 0) {
-        goto done;
+        return -1;
     }
     for (;;) {
         int r = rx_pump();
         if (r < 0 || (uint32_t)(ps_port_millis() - t0) > HANDSHAKE_MS) {
-            goto done;
+            return -1;
         }
         if (r == 0) {
             conn_wait(250);
@@ -828,9 +984,6 @@ static int handshake(void)
         }
         break;
     }
-done:
-    memset(e, 0, sizeof(e));
-    memset(&s, 0, sizeof(s));
     return rc;
 }
 
@@ -1129,6 +1282,9 @@ int pinscope_start(const pinscope_config_t *config)
     }
     g.sys_interval_ms = c->metrics_interval_s * 1000UL;
 
+#if defined(CONFIG_PINSCOPE_PQ) || (defined(PS_PQ) && PS_PQ)
+    pinscope_use_post_quantum();
+#endif
     if (ps_port_init() != 0) {
         return -1;
     }

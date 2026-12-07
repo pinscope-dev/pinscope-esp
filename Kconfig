@@ -25,6 +25,21 @@ menu "Pinscope"
             TCP port of the server on this device that is reachable through
             the device URL. More ports can be listed in pinscope_config_t.
 
+    config PINSCOPE_PQ
+        bool "Post-quantum handshake (X25519 + ML-KEM-768)"
+        default n
+        help
+            Agrees the session keys with X25519 and ML-KEM-768 together
+            (Noise NKhfs), so that a recording of the connection cannot be
+            decrypted later by breaking X25519 alone, for example with a
+            quantum computer. It adds about 13 KB of flash. The ML-KEM work
+            happens once per connection, on the heap, and is freed before the
+            session starts: the RAM held while connected stays the same.
+            Connecting needs about 17 KB more heap for a moment (measured on
+            an ESP32-S3); it still works when no free block is over 8 KB.
+            The server must offer it too (pinscope.dev does). The same as
+            calling pinscope_use_post_quantum() before pinscope_start().
+
     config PINSCOPE_OTA
         bool "Firmware updates from the server"
         default y
