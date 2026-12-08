@@ -1,11 +1,11 @@
 /*
- * A Seeed Studio XIAO ESP32-C3 or ESP32-C6, reachable from anywhere through
+ * A Seeed Studio XIAO ESP32 (C3, C5, C6 or S3), reachable from anywhere through
  * Pinscope: its web page at an HTTPS address, its log, a metric, crash
  * reports and firmware updates in the dashboard.
  *
- * Board: Tools > Board > esp32 > XIAO_ESP32C3 or XIAO_ESP32C6 (esp32 3.x or 4.x).
- * On the C3, press the antenna that comes with the board onto its U.FL
- * connector until it clicks.
+ * Board: Tools > Board > esp32 > XIAO_ESP32C3, XIAO_ESP32C5, XIAO_ESP32C6 or
+ * XIAO_ESP32S3 (esp32 3.x or 4.x). If an antenna came with the board, press
+ * it onto the board's U.FL connector until it clicks.
  * Optional wiring: an LED with a 220 ohm resistor from D2 to GND, and a
  * push button from D1 to GND (it crashes the firmware on purpose, so you
  * can see a crash report).
@@ -21,13 +21,19 @@ const char *WIFI_SSID = "your-network";
 const char *WIFI_PASSWORD = "your-password";
 const char *PINSCOPE_KEY = "psk_...";  // Connect a device, in the dashboard
 
-// XIAO pin names, the same on the C3 and the C6.
+// XIAO pin names, the same on every XIAO.
 const int LED_PIN = D2;     // an LED with a 220 ohm resistor to GND
 const int BUTTON_PIN = D1;  // a button to GND
 
 #if CONFIG_IDF_TARGET_ESP32C6
 const char *BOARD = "XIAO ESP32-C6";
 const char *DEVICE_NAME = "xiao-esp32-c6";
+#elif CONFIG_IDF_TARGET_ESP32C5
+const char *BOARD = "XIAO ESP32-C5";
+const char *DEVICE_NAME = "xiao-esp32-c5";
+#elif CONFIG_IDF_TARGET_ESP32S3
+const char *BOARD = "XIAO ESP32-S3";
+const char *DEVICE_NAME = "xiao-esp32-s3";
 #else
 const char *BOARD = "XIAO ESP32-C3";
 const char *DEVICE_NAME = "xiao-esp32-c3";
