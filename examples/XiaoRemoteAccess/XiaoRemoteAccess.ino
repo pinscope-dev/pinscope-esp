@@ -4,7 +4,8 @@
  * reports and firmware updates in the dashboard.
  *
  * Board: Tools > Board > esp32 > XIAO_ESP32C3 or XIAO_ESP32C6 (esp32 3.x or 4.x).
- * On the C3, screw on the antenna that comes with the board.
+ * On the C3, press the antenna that comes with the board onto its U.FL
+ * connector until it clicks.
  * Optional wiring: an LED with a 220 ohm resistor from D2 to GND, and a
  * push button from D1 to GND (it crashes the firmware on purpose, so you
  * can see a crash report).
