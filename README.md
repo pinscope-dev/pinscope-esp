@@ -225,3 +225,5 @@ falls back to the classic handshake on its own.
 The source is here for you to read, audit and change. The
 [Pinscope Device Component License](LICENSE) lets you build it into your
 products and ship them, for use with the Pinscope service only.
+
+News and releases: [LinkedIn](https://www.linkedin.com/company/pinscope-dev) · [X](https://x.com/pinscope_dev)
