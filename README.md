@@ -24,6 +24,16 @@ You need a Pinscope account for the project key.
 
 *Two minutes on video: add it in VS Code, flash, read the logs, send an update, decode a crash.*
 
+## What it is for
+
+- **Open the ESP32's web server from anywhere**, without port forwarding, a
+  VPN or a static IP address: [guide](https://pinscope.dev/guides/esp32-remote-access).
+- **OTA updates over the internet** to devices behind NAT, a customer's router
+  or 4G, with rollback if the new build does not come back online:
+  [guide](https://pinscope.dev/guides/esp32-ota-over-internet).
+- **Logs and crash reports from devices in the field**, with the backtrace
+  decoded to functions and lines: [guide](https://pinscope.dev/guides/esp32-remote-logging).
+
 ## Add it to a project
 
 From your project's folder:
@@ -219,6 +229,22 @@ falls back to the classic handshake on its own.
 - If your HTTP server answers slowly through the tunnel, set `TCP_NODELAY` on
   its connections (see `examples/esp-idf-basic`): `esp_http_server` sends
   headers and body separately, which otherwise costs about 250 ms per request.
+
+## Free tools in the browser
+
+No account and no toolchain needed, and your files stay in the browser:
+
+- [ESP32 exception decoder](https://pinscope.dev/tools/esp32-exception-decoder): a Guru
+  Meditation backtrace and the ELF to functions and lines, Xtensa and RISC-V.
+- [Core dump decoder](https://pinscope.dev/tools/esp32-coredump-decoder): the backtrace of
+  every task.
+- [Web flasher](https://pinscope.dev/tools/esp32-web-flasher): write .bin files over USB from
+  Chrome or Edge, without esptool.
+- [Serial monitor](https://pinscope.dev/tools/esp32-serial-monitor) that decodes crashes as
+  they happen.
+- [Firmware inspector](https://pinscope.dev/tools/esp32-firmware-inspector),
+  [partition table editor](https://pinscope.dev/tools/esp32-partition-table-editor),
+  [NVS editor](https://pinscope.dev/tools/esp32-nvs-editor) and [more](https://pinscope.dev/tools).
 
 ## Licence
 
